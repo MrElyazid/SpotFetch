@@ -15,13 +15,41 @@ import typing
 from rich import print
 
 
+SOURCE_AUDIO_PREFERENCES = {
+    "best": "bestaudio/best",
+    "aac_preferred": "140/bestaudio/best",
+    "aac_only": "140",
+}
+
+
+def audio_source_format(source_audio: str = "best") -> str:
+    """Return the yt-dlp selector for the configured source-audio preference."""
+    try:
+        return SOURCE_AUDIO_PREFERENCES[source_audio]
+    except KeyError as exc:
+        choices = ", ".join(SOURCE_AUDIO_PREFERENCES)
+        raise ValueError(
+            f"Unknown source audio preference {source_audio!r}; choose one of: {choices}"
+        ) from exc
+
+
+def _aac_only_error(source_audio: str, error: Exception) -> Exception:
+    if source_audio == "aac_only":
+        return RuntimeError(
+            "AAC-only source selection failed: YouTube format 140 was "
+            "unavailable or could not be downloaded."
+        )
+    return error
+
+
 def download_from_url(
     url, format: typing.Literal["mp3", "m4a", "flac"], output_path=".",
     cookiefile=None, tag=False, acoustid_key="", lyrics=False,
+    source_audio="best",
 ):
 
     ydl_opts = {
-        "format": "bestaudio/best",
+        "format": audio_source_format(source_audio),
         "outtmpl": os.path.join(output_path, "%(title)s.%(ext)s"),
         "writethumbnail": True,
         "postprocessors": [
@@ -50,7 +78,10 @@ def download_from_url(
     }
     paths = []
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:  # type: ignore
-        info = ydl.extract_info(url, download=True)
+        try:
+            info = ydl.extract_info(url, download=True)
+        except Exception as exc:
+            raise _aac_only_error(source_audio, exc) from exc
         if info is None:
             return paths
         for entry in info.get("entries") or [info]:  # plain video or playlist
@@ -75,6 +106,7 @@ def download_from_query(
     output_path=".",
     cookiefile=None,
     platform="youtube",
+    source_audio="best",
 ):
 
     search_query = f"{song['track_name']} by {song['artist_name']}"
@@ -87,7 +119,7 @@ def download_from_query(
         search_input = f"ytsearch1:{search_query}"
 
     ydl_opts = {
-        "format": "bestaudio/best",
+        "format": audio_source_format(source_audio),
         "outtmpl": os.path.join(output_path, "%(title)s.%(ext)s"),
         "writethumbnail": True,
         "postprocessors": [
@@ -115,8 +147,11 @@ def download_from_query(
         "ignoreerrors": False,
         "cookiefile": cookiefile,
     }
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:  # type: ignore
-        ydl.download([search_input])
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:  # type: ignore
+            ydl.download([search_input])
+    except Exception as exc:
+        raise _aac_only_error(source_audio, exc) from exc
 
 
 def sanitize_string(string: str) -> str:
@@ -153,6 +188,7 @@ def read_download_custom_csv(
     output_path=".",
     cookiefile=None,
     platform="youtube",
+    source_audio="best",
 ) -> None:
 
     if not os.path.exists(file_path):
@@ -171,7 +207,9 @@ def read_download_custom_csv(
             print(
                 f"{i}/{n} - Downloading {song['track_name']} by {song['artist_name']}"
             )
-            download_from_query(song, format, output_path, cookiefile, platform)
+            download_from_query(
+                song, format, output_path, cookiefile, platform, source_audio
+            )
         except Exception as e:
             print(f"{i}/{n} - Failed to download {song.get('track_name', 'Unknown')}: {e}")
             continue
@@ -185,6 +223,7 @@ def read_download_urls_txt(
     tag=False,
     acoustid_key="",
     lyrics=False,
+    source_audio="best",
 ) -> None:
 
     if not os.path.exists(file_path):
@@ -199,7 +238,10 @@ def read_download_urls_txt(
             continue
         try:
             print(f"Downloading {line} url {i}/{n}")
-            download_from_url(line, format, output_path, cookiefile, tag, acoustid_key, lyrics)
+            download_from_url(
+                line, format, output_path, cookiefile, tag, acoustid_key, lyrics,
+                source_audio,
+            )
         except Exception as e:
             print(f"Failed to download {line}: {e}")
             continue
@@ -395,6 +437,7 @@ def download_spotify_song(
     tag=False,
     acoustid_key="",
     lyrics=False,
+    source_audio="best",
 ):
     if metadata is None:
         print("no song metadata, skipping song...")
@@ -450,7 +493,7 @@ def download_spotify_song(
     temp_filename = f"{track_name} - {artist_names_str}"
 
     ydl_opts = {
-        "format": "bestaudio/best",
+        "format": audio_source_format(source_audio),
         "outtmpl": os.path.join(output_path, f"{temp_filename}.%(ext)s"),
         "postprocessors": [
             {
@@ -476,8 +519,11 @@ def download_spotify_song(
 
     # audio download
     try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:  # type: ignore
-            ydl.download([search_input])
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:  # type: ignore
+                ydl.download([search_input])
+        except Exception as exc:
+            raise _aac_only_error(source_audio, exc) from exc
 
         downloaded_file_path = os.path.join(output_path, f"{temp_filename}.{format}")
 

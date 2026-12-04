@@ -19,6 +19,7 @@ settings = {
     "output_path": ".",
     "cookie_file": None,
     "platform": "ytmusic",
+    "source_audio": "best",
     "tolerance": 2,
     "tag_youtube": True,   # MusicBrainz-tag downloads from YouTube sources
     "tag_csv": False,      # MusicBrainz re-tag for exportify downloads (not advised, tags from the csv get embeded anyway)
@@ -59,6 +60,9 @@ def show_current_settings():
         ("Current Settings:\n\n", "bold yellow"),
         ("Audio Format: ", "white"),
         (settings["format"].upper(), "cyan"),
+        ("\n"),
+        ("Source Audio: ", "white"),
+        (settings["source_audio"].replace("_", " ").title(), "cyan"),
         ("\n"),
         ("Output Directory: ", "white"),
         (settings["output_path"], "cyan"),
@@ -112,31 +116,36 @@ def configure_settings():
         ("4", "Set Download Platform", f"Currently: {settings['platform'].title()}"),
         (
             "5",
+            "Set Source Audio",
+            f"Currently: {settings['source_audio'].replace('_', ' ').title()}",
+        ),
+        (
+            "6",
             "Set duration tolerance",
             f"Currently tolerance={settings['tolerance']}min",
         ),
         (
-            "6",
+            "7",
             "Toggle YouTube download tagging",
             f"Currently: {'On' if settings['tag_youtube'] else 'Off'} (default On)",
         ),
         (
-            "7",
+            "8",
             "Toggle Exportify download tagging",
             f"Currently: {'On' if settings['tag_csv'] else 'Off'} (not advised)",
         ),
         (
-            "8",
+            "9",
             "Configure AcoustID fingerprinting",
             f"Currently: {'Enabled' if settings['acoustid_key'] else 'Disabled'}",
         ),
         (
-            "9",
+            "10",
             "Toggle lyrics fetching",
             f"Currently: {'On' if settings['lyrics'] else 'Off'} (from lrclib.net)",
         ),
-        ("10", "Reset to Defaults", "Reset all settings"),
-        ("11", "Back to Main Menu", "Return to main menu"),
+        ("11", "Reset to Defaults", "Reset all settings"),
+        ("12", "Back to Main Menu", "Return to main menu"),
     ]
 
     table = Table(title="Settings Menu", box=box.ROUNDED, title_style="bold cyan")
@@ -152,8 +161,8 @@ def configure_settings():
 
     choice = Prompt.ask(
         "Select setting to configure",
-        choices=[str(i) for i in range(1, 12)],
-        default="11",
+        choices=[str(i) for i in range(1, 13)],
+        default="12",
     )
 
     if choice == "1":
@@ -165,21 +174,23 @@ def configure_settings():
     elif choice == "4":
         set_download_platform()
     elif choice == "5":
-        set_duration_tolerance()
+        set_source_audio()
     elif choice == "6":
-        set_tag_youtube()
+        set_duration_tolerance()
     elif choice == "7":
-        set_tag_csv()
+        set_tag_youtube()
     elif choice == "8":
-        set_acoustid_fingerprinting()
+        set_tag_csv()
     elif choice == "9":
-        set_lyrics()
+        set_acoustid_fingerprinting()
     elif choice == "10":
-        reset_settings()
+        set_lyrics()
     elif choice == "11":
+        reset_settings()
+    elif choice == "12":
         return
 
-    if choice != "11":
+    if choice != "12":
         config.save_settings(settings)
         console.print()
         show_current_settings()
@@ -201,6 +212,30 @@ def set_duration_tolerance():
     settings["tolerance"] = int(choice)
 
     console.print(f"Duration tolerance set to: {settings['tolerance']}min")
+
+
+def set_source_audio():
+    """Set the preferred source stream selected by yt-dlp."""
+    console.print(Panel("Set Source Audio", style="bold yellow"))
+    console.print(
+        "AAC preferred tries YouTube format 140 first, then falls back to the best "
+        "available source. AAC only fails clearly if format 140 is unavailable."
+    )
+    choices = ["best", "aac_preferred", "aac_only"]
+    table = Table(box=box.SIMPLE)
+    table.add_column("Option", style="cyan", justify="center")
+    table.add_column("Source", style="green")
+    table.add_column("Description", style="white")
+    table.add_row("1", "Best available", "Current behavior")
+    table.add_row("2", "AAC preferred", "Prefer native AAC/M4A format 140, then fall back")
+    table.add_row("3", "AAC only", "Require native AAC/M4A format 140")
+    console.print(table)
+    choice = Prompt.ask("Choose source audio", choices=["1", "2", "3"], default="1")
+    settings["source_audio"] = choices[int(choice) - 1]
+    console.print(
+        f"Source audio set to: {settings['source_audio'].replace('_', ' ').title()}",
+        style="green",
+    )
 
 
 def set_tag_youtube():
@@ -389,6 +424,7 @@ def reset_settings():
     settings["output_path"] = "."
     settings["cookie_file"] = None
     settings["platform"] = "ytmusic"
+    settings["source_audio"] = "best"
     settings["tolerance"] = 2
     settings["tag_youtube"] = True
     settings["tag_csv"] = False
@@ -412,6 +448,7 @@ def download_single_url():
         functions.download_from_url(
             url, settings["format"], settings["output_path"], settings["cookie_file"],
             settings["tag_youtube"], settings["acoustid_key"], settings["lyrics"],
+            settings["source_audio"],
         )
         console.print("Successfully downloaded!", style="green bold")
     except Exception as e:
@@ -445,6 +482,7 @@ def download_from_urls_file():
             settings["tag_youtube"],
             settings["acoustid_key"],
             settings["lyrics"],
+            settings["source_audio"],
         )
         console.print("Successfully Downloaded all URLs!", style="green bold")
     except Exception as e:
@@ -477,6 +515,7 @@ def download_from_custom_csv():
             settings["output_path"],
             settings["cookie_file"],
             settings["platform"],
+            settings["source_audio"],
         )
         console.print("Successfully processed CSV file!", style="green bold")
     except Exception as e:
@@ -568,6 +607,7 @@ def download_songs_from_list(songs, platform):
                 settings["output_path"],
                 settings["cookie_file"],
                 platform,
+                settings["source_audio"],
             )
             console.print(
                 f"[SUCCESS] Successfully downloaded: {track_name}", style="green"
@@ -614,6 +654,7 @@ def download_spotify_songs_from_list(songs, platform):
                 settings["tag_csv"],
                 settings["acoustid_key"],
                 settings["lyrics"],
+                settings["source_audio"],
             )
             console.print(
                     f"[SUCCESS] Successfully downloaded: {track_name}", style="green"
